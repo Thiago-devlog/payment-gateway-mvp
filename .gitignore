@@ -1,0 +1,27 @@
+# Dependências e build
+node_modules/
+dist/
+
+# Variáveis de ambiente (NUNCA versionar segredos reais)
+.env
+.env.local
+.env.*.local
+
+# Banco de dados SQLite local e arquivos temporários
+prisma/*.db
+prisma/*.db-journal
+prisma/*.db-shm
+prisma/*.db-wal
+*.sqlite
+*.sqlite3
+
+# Logs e debug
+logs/
+*.log
+npm-debug.log*
+
+# Sistema e IDE
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json

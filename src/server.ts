@@ -1,0 +1,33 @@
+import Fastify from 'fastify';
+import { env } from './config/env.js';
+
+export function buildServer() {
+  const app = Fastify({
+    logger: {
+      level: env.NODE_ENV === 'production' ? 'info' : 'debug',
+      // Nunca logar headers sensíveis (Authorization, assinaturas de webhook ou cookies)
+      redact: ['req.headers.authorization', 'req.headers["stripe-signature"]'],
+    },
+  });
+
+  app.get('/health', async () => {
+    return { status: 'ok', env: env.NODE_ENV };
+  });
+
+  return app;
+}
+
+async function start() {
+  const app = buildServer();
+  try {
+    await app.listen({ port: env.PORT, host: '0.0.0.0' });
+  } catch (err) {
+    app.log.error(err);
+    process.exit(1);
+  }
+}
+
+// Só inicia o servidor HTTP se este arquivo for o ponto de entrada principal
+if (process.argv[1]?.endsWith('server.ts') || process.argv[1]?.endsWith('server.js')) {
+  start();
+}
