@@ -1,0 +1,46 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+/// Produto disponível na vitrine.
+/// O preço fica SOMENTE no servidor (em centavos) para evitar adulteração pelo frontend.
+model Product {
+  id           String   @id @default(cuid())
+  name         String
+  description  String
+  priceInCents Int
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  orders       Order[]
+}
+
+/// Pedido criado antes de redirecionar para o gateway.
+/// Nasce sempre como PENDING e só muda seguindo a máquina de estados.
+model Order {
+  id               String   @id @default(cuid())
+  productId        String
+  product          Product  @relation(fields: [productId], references: [id])
+  quantity         Int
+  totalInCents     Int
+  status           String   @default("PENDING") // PENDING | PAID | FAILED | REFUNDED
+  gateway          String   @default("stripe")
+  gatewaySessionId String?  @unique
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+}
+
+/// Registro de eventos de webhook já processados.
+/// A restrição @unique em externalEventId garante IDEMPOTÊNCIA:
+/// se o gateway reenviar o mesmo evento, o banco impede processamento duplicado.
+model WebhookEvent {
+  id              String   @id @default(cuid())
+  gateway         String
+  externalEventId String   @unique
+  eventType       String
+  processedAt     DateTime @default(now())
+}
