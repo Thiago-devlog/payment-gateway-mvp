@@ -2,8 +2,9 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { DomainError } from '../../domain/order-status.js';
 import { MAX_ORDER_QUANTITY, MIN_ORDER_QUANTITY } from '../../domain/pricing.js';
+import type { PaymentGateway } from '../../gateways/payment-gateway.js';
 import {
-  createPendingOrder,
+  createCheckout,
   ProductNotFoundError,
 } from '../../services/checkout-service.js';
 
@@ -21,7 +22,14 @@ const checkoutBodySchema = z.object({
     .max(MAX_ORDER_QUANTITY, `quantity máxima é ${MAX_ORDER_QUANTITY}`),
 });
 
-export async function checkoutRoutes(app: FastifyInstance) {
+export interface CheckoutRoutesOptions {
+  paymentGateway: PaymentGateway;
+}
+
+export async function checkoutRoutes(
+  app: FastifyInstance,
+  options: CheckoutRoutesOptions,
+) {
   app.post('/checkout', async (request, reply) => {
     const parsed = checkoutBodySchema.safeParse(request.body);
 
@@ -33,8 +41,8 @@ export async function checkoutRoutes(app: FastifyInstance) {
     }
 
     try {
-      const order = await createPendingOrder(parsed.data);
-      return reply.status(201).send({ order });
+      const result = await createCheckout(parsed.data, options.paymentGateway);
+      return reply.status(201).send(result);
     } catch (err) {
       if (err instanceof ProductNotFoundError) {
         return reply.status(404).send({ error: err.message });
@@ -44,5 +52,25 @@ export async function checkoutRoutes(app: FastifyInstance) {
       }
       throw err;
     }
+  });
+
+  // Rotas de retorno após o usuário sair da página hospedada da Stripe.
+  // IMPORTANTE: nunca marque o pedido como PAID aqui! Qualquer usuário pode
+  // digitar /checkout/success no navegador. A confirmação real vem só no Webhook.
+  app.get('/checkout/success', async (request) => {
+    const { orderId } = request.query as { orderId?: string };
+    return {
+      message:
+        'Retorno do checkout recebido. A confirmação definitiva do pagamento é processada via webhook.',
+      orderId: orderId ?? null,
+    };
+  });
+
+  app.get('/checkout/cancel', async (request) => {
+    const { orderId } = request.query as { orderId?: string };
+    return {
+      message: 'Checkout cancelado pelo usuário.',
+      orderId: orderId ?? null,
+    };
   });
 }

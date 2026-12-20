@@ -1,9 +1,41 @@
 import { afterAll, describe, expect, it } from 'vitest';
+import type {
+  CreateCheckoutSessionInput,
+  CreateCheckoutSessionOutput,
+  PaymentGateway,
+} from '../src/gateways/payment-gateway.js';
 import { prisma } from '../src/repositories/prisma.js';
 import { buildServer } from '../src/server.js';
 
-describe('Rotas de Produtos e Checkout (Etapa 3)', () => {
-  const app = buildServer();
+/**
+ * FakePaymentGateway (Adapter de teste em memória).
+ * Graças à interface PaymentGateway (Port), conseguimos testar todo o fluxo
+ * HTTP + Service + Prisma sem depender da internet nem da API real da Stripe.
+ */
+class FakePaymentGateway implements PaymentGateway {
+  readonly name = 'stripe';
+  lastInput: CreateCheckoutSessionInput | null = null;
+  shouldFail = false;
+
+  async createCheckoutSession(
+    input: CreateCheckoutSessionInput,
+  ): Promise<CreateCheckoutSessionOutput> {
+    this.lastInput = input;
+
+    if (this.shouldFail) {
+      throw new Error('Falha simulada no gateway');
+    }
+
+    return {
+      sessionId: `cs_test_fake_${input.orderId}`,
+      checkoutUrl: `https://checkout.stripe.com/c/pay/cs_test_fake_${input.orderId}`,
+    };
+  }
+}
+
+describe('Rotas de Produtos e Checkout (Etapas 3 e 4)', () => {
+  const fakeGateway = new FakePaymentGateway();
+  const app = buildServer({ paymentGateway: fakeGateway });
   const createdOrderIds: string[] = [];
 
   afterAll(async () => {
@@ -32,7 +64,7 @@ describe('Rotas de Produtos e Checkout (Etapa 3)', () => {
     });
   });
 
-  it('POST /checkout cria pedido PENDING calculando o total no backend (ignora preço enviado pelo cliente)', async () => {
+  it('POST /checkout cria pedido PENDING, gera sessão no gateway e ignora preço do cliente', async () => {
     const response = await app.inject({
       method: 'POST',
       url: '/checkout',
@@ -55,7 +87,41 @@ describe('Rotas de Produtos e Checkout (Etapa 3)', () => {
       totalInCents: 9980, // 4990 * 2 calculado no servidor
       status: 'PENDING',
       gateway: 'stripe',
+      gatewaySessionId: `cs_test_fake_${body.order.id}`,
     });
+    expect(body.checkoutUrl).toBe(
+      `https://checkout.stripe.com/c/pay/cs_test_fake_${body.order.id}`,
+    );
+    expect(fakeGateway.lastInput).toMatchObject({
+      orderId: body.order.id,
+      unitPriceInCents: 4990,
+      quantity: 2,
+    });
+  });
+
+  it('POST /checkout marca o pedido como FAILED se o gateway falhar', async () => {
+    fakeGateway.shouldFail = true;
+    try {
+      const response = await app.inject({
+        method: 'POST',
+        url: '/checkout',
+        payload: { productId: 'prod_landing_page', quantity: 1 },
+      });
+
+      expect(response.statusCode).toBe(500);
+      expect(fakeGateway.lastInput?.orderId).toBeTruthy();
+
+      const failedOrderId = fakeGateway.lastInput!.orderId;
+      createdOrderIds.push(failedOrderId);
+
+      const savedOrder = await prisma.order.findUnique({
+        where: { id: failedOrderId },
+      });
+      expect(savedOrder?.status).toBe('FAILED');
+      expect(savedOrder?.gatewaySessionId).toBeNull();
+    } finally {
+      fakeGateway.shouldFail = false;
+    }
   });
 
   it('POST /checkout rejeita quantidade inválida com 400', async () => {

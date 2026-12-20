@@ -1,9 +1,15 @@
 import Fastify from 'fastify';
 import { env } from './config/env.js';
+import type { PaymentGateway } from './gateways/payment-gateway.js';
+import { StripePaymentGateway } from './gateways/stripe/stripe-gateway.js';
 import { checkoutRoutes } from './http/routes/checkout.js';
 import { productsRoutes } from './http/routes/products.js';
 
-export function buildServer() {
+export interface BuildServerOptions {
+  paymentGateway?: PaymentGateway;
+}
+
+export function buildServer(options: BuildServerOptions = {}) {
   const app = Fastify({
     logger: {
       level: env.NODE_ENV === 'production' ? 'info' : 'debug',
@@ -12,12 +18,15 @@ export function buildServer() {
     },
   });
 
+  const paymentGateway =
+    options.paymentGateway ?? new StripePaymentGateway(env.STRIPE_SECRET_KEY);
+
   app.get('/health', async () => {
     return { status: 'ok', env: env.NODE_ENV };
   });
 
   app.register(productsRoutes);
-  app.register(checkoutRoutes);
+  app.register(checkoutRoutes, { paymentGateway });
 
   return app;
 }
