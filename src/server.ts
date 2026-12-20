@@ -1,5 +1,7 @@
 import Fastify from 'fastify';
 import { env } from './config/env.js';
+import { checkoutRoutes } from './http/routes/checkout.js';
+import { productsRoutes } from './http/routes/products.js';
 
 export function buildServer() {
   const app = Fastify({
@@ -13,6 +15,9 @@ export function buildServer() {
   app.get('/health', async () => {
     return { status: 'ok', env: env.NODE_ENV };
   });
+
+  app.register(productsRoutes);
+  app.register(checkoutRoutes);
 
   return app;
 }
