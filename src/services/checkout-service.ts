@@ -16,6 +16,23 @@ export interface CreateCheckoutInput {
   quantity: number;
 }
 
+export async function getOrderById(orderId: string) {
+  return prisma.order.findUnique({
+    where: { id: orderId },
+    select: {
+      id: true,
+      productId: true,
+      quantity: true,
+      totalInCents: true,
+      status: true,
+      gateway: true,
+      gatewaySessionId: true,
+      createdAt: true,
+      updatedAt: true,
+    },
+  });
+}
+
 export async function listActiveProducts() {
   return prisma.product.findMany({
     where: { active: true },

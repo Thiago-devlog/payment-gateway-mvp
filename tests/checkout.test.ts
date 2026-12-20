@@ -2,6 +2,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import type {
   CreateCheckoutSessionInput,
   CreateCheckoutSessionOutput,
+  NormalizedWebhookEvent,
   PaymentGateway,
 } from '../src/gateways/payment-gateway.js';
 import { prisma } from '../src/repositories/prisma.js';
@@ -29,6 +30,14 @@ class FakePaymentGateway implements PaymentGateway {
     return {
       sessionId: `cs_test_fake_${input.orderId}`,
       checkoutUrl: `https://checkout.stripe.com/c/pay/cs_test_fake_${input.orderId}`,
+    };
+  }
+
+  verifyWebhook(): NormalizedWebhookEvent {
+    return {
+      externalEventId: 'evt_fake',
+      rawEventType: 'ignored',
+      type: 'ignored',
     };
   }
 }

@@ -4,6 +4,7 @@ import type { PaymentGateway } from './gateways/payment-gateway.js';
 import { StripePaymentGateway } from './gateways/stripe/stripe-gateway.js';
 import { checkoutRoutes } from './http/routes/checkout.js';
 import { productsRoutes } from './http/routes/products.js';
+import { webhookRoutes } from './http/routes/webhooks.js';
 
 export interface BuildServerOptions {
   paymentGateway?: PaymentGateway;
@@ -19,7 +20,8 @@ export function buildServer(options: BuildServerOptions = {}) {
   });
 
   const paymentGateway =
-    options.paymentGateway ?? new StripePaymentGateway(env.STRIPE_SECRET_KEY);
+    options.paymentGateway ??
+    new StripePaymentGateway(env.STRIPE_SECRET_KEY, env.STRIPE_WEBHOOK_SECRET);
 
   app.get('/health', async () => {
     return { status: 'ok', env: env.NODE_ENV };
@@ -27,6 +29,7 @@ export function buildServer(options: BuildServerOptions = {}) {
 
   app.register(productsRoutes);
   app.register(checkoutRoutes, { paymentGateway });
+  app.register(webhookRoutes, { paymentGateway });
 
   return app;
 }

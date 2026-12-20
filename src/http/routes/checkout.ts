@@ -5,6 +5,7 @@ import { MAX_ORDER_QUANTITY, MIN_ORDER_QUANTITY } from '../../domain/pricing.js'
 import type { PaymentGateway } from '../../gateways/payment-gateway.js';
 import {
   createCheckout,
+  getOrderById,
   ProductNotFoundError,
 } from '../../services/checkout-service.js';
 
@@ -52,6 +53,17 @@ export async function checkoutRoutes(
       }
       throw err;
     }
+  });
+
+  app.get('/orders/:id', async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const order = await getOrderById(id);
+
+    if (!order) {
+      return reply.status(404).send({ error: `Pedido não encontrado: ${id}` });
+    }
+
+    return { order };
   });
 
   // Rotas de retorno após o usuário sair da página hospedada da Stripe.
